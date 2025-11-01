@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محادثة حقيقية - مجتمع الطلاب</title>
+    
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-database-compat.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        body { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); height: 100vh; display: flex; justify-content: center; align-items: center; }
+
+        .login-screen, .chat-container { 
+            width: 95%; max-width: 400px; background: white; border-radius: 20px; padding: 30px; text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .chat-container { display: none; flex-direction: column; height: 90vh; padding: 0; }
+
+        .login-input { width: 100%; padding: 12px; margin: 10px 0; border: 2px solid #ddd; border-radius: 10px; font-size: 16px; }
+        .login-btn { background: #128C7E; color: white; padding: 12px 30px; border: none; border-radius: 10px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+
+        .chat-header { background: #128C7E; color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .online-count { background: #4cd964; padding: 5px 10px; border-radius: 15px; font-size: 12px; }
+
+        .chat-messages { flex: 1; padding: 15px; overflow-y: auto; background: #e5ddd5; }
+        
+        .message { max-width: 80%; margin: 10px 0; padding: 10px 15px; border-radius: 15px; animation: fadeIn 0.3s ease; }
+        .received { background: white; align-self: flex-start; }
+        .sent { background: #dcf8c6; align-self: flex-end; margin-left: auto; }
+        .system { background: #ffeb3b; margin: 10px auto; text-align: center; max-width: 90%; }
+
+        .message-sender { font-weight: bold; color: #128C7E; font-size: 12px; }
+        .message-time { font-size: 10px; color: #999; text-align: left; margin-top: 5px; }
+
+        .chat-input { padding: 15px; background: white; border-top: 1px solid #ddd; display: flex; gap: 10px; }
+        .message-input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 25px; outline: none; }
+        .send-btn { background: #128C7E; color: white; border: none; width: 45px; height: 45px; border-radius: 50%; cursor: pointer; }
+
+        .user-list { background: #075e54; color: white; padding: 10px; font-size: 12px; text-align: center; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <!-- شاشة تسجيل الدخول -->
+    <div class="login-screen" id="loginScreen">
+        <h2>🎓 دخول مجتمع الطلاب</h2>
+        <input type="text" id="userName" class="login-input" placeholder="اسمك الكريم">
+        <button class="login-btn" onclick="login()">دخول المحادثة</button>
+        <p style="margin-top: 15px; color: #666; font-size: 14px;">
+            💬 محادثة حقيقية - جميع الطلاب يرون رسائلك فوراً!
+        </p>
+    </div>
+
+    <!-- واجهة الدردشة -->
+    <div class="chat-container" id="chatContainer">
+        <div class="chat-header">
+            <h3>مجتمع الطلاب 💬</h3>
+            <div class="online-count" id="onlineCount">👥 ١ متصل</div>
+        </div>
+        
+        <div class="user-list" id="userList">جاري التحميل...</div>
+        
+        <div class="chat-messages" id="chatMessages">
+            <!-- الرسائل تظهر هنا -->
+        </div>
+        
+        <div class="chat-input">
+            <input type="text" id="messageInput" class="message-input" placeholder="اكتب رسالتك...">
+            <button class="send-btn" onclick="sendMessage()">➤</button>
+        </div>
+    </div>
+
+    <script>
+        // تكوين Firebase ببياناتك
+        const firebaseConfig = {
+            apiKey: "AIzaSyBsq_owwGPv13ewa9jjme96xT3EmK69nVU",
+            authDomain: "chat-salm.firebaseapp.com",
+            databaseURL: "https://chat-salm-default-rtdb.firebaseio.com",
+            projectId: "chat-salm",
+            storageBucket: "chat-salm.firebasestorage.app",
+            messagingSenderId: "910593145259",
+            appId: "1:910593145259:web:ff2befe969693bc4657aee"
+        };
+
+        // تهيئة Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        let currentUser = null;
+        let users = {};
+
+        // تسجيل الدخول
+        function login() {
+            const name = document.getElementById('userName').value.trim();
+            
+            if (!name) {
+                alert('الرجاء إدخال اسمك');
+                return;
+            }
+
+            currentUser = {
+                id: Date.now().toString(),
+                name: name,
+                online: true,
+                lastSeen: Date.now()
+            };
+
+            // حفظ المستخدم في Firebase
+            database.ref('users/' + currentUser.id).set(currentUser);
+            
+            // إظهار واجهة الدردشة
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('chatContainer').style.display = 'flex';
+            
+            // بدء الاستماع للرسائل والمستخدمين
+            listenToMessages();
+            listenToUsers();
+            
+            // إرسال رسالة ترحيب
+            sendSystemMessage(`🎉 ${name} انضم للمحادثة!`);
+        }
+
+        // الاستماع للرسائل الجديدة
+        function listenToMessages() {
+            database.ref('messages').limitToLast(20).on('child_added', (snapshot) => {
+                const message = snapshot.val();
+                displayMessage(message);
+            });
+        }
+
+        // الاستماع للمستخدمين
+        function listenToUsers() {
+            database.ref('users').on('value', (snapshot) => {
+                users = snapshot.val() || {};
+                updateOnlineUsers();
+            });
+        }
+
+        // تحديث المتصلين
+        function updateOnlineUsers() {
+            const onlineUsers = Object.values(users).filter(user => user.online);
+            document.getElementById('onlineCount').textContent = `👥 ${onlineUsers.length} متصل`;
+            
+            const userList = onlineUsers.map(user => user.name).join('، ');
+            document.getElementById('userList').textContent = `المستخدمون: ${userList}`;
+        }
+
+        // إرسال رسالة
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+
+            if (!text || !currentUser) return;
+
+            const message = {
+                id: Date.now().toString(),
+                sender: currentUser.name,
+                senderId: currentUser.id,
+                text: text,
+                timestamp: Date.now(),
+                time: new Date().toLocaleTimeString('ar-SA', { 
+                    hour: '2-digit', 
+                    minute: '2-digit' 
+                })
+            };
+
+            database.ref('messages/' + message.id).set(message);
+            input.value = '';
+        }
+
+        // رسالة نظام
+        function sendSystemMessage(text) {
+            const message = {
+                id: Date.now().toString(),
+                sender: 'النظام',
+                text: text,
+                timestamp: Date.now(),
+                time: new Date().toLocaleTimeString('ar-SA', { 
+                    hour: '2-digit', 
+                    minute: '2-digit' 
+                })
+            };
+            database.ref('messages/' + message.id).set(message);
+        }
+
+        // عرض الرسالة
+        function displayMessage(message) {
+            const container = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            
+            const isCurrentUser = message.senderId === currentUser?.id;
+            const isSystem = message.sender === 'النظام';
+            
+            messageDiv.className = `message ${isSystem ? 'system' : isCurrentUser ? 'sent' : 'received'}`;
+
+            messageDiv.innerHTML = `
+                ${!isSystem ? `<div class="message-sender">${message.sender}</div>` : ''}
+                <div>${message.text}</div>
+                <div class="message-time">${message.time}</div>
+            `;
+
+            container.appendChild(messageDiv);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // إرسال بالإنتر
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        // تحديث حالة المستخدم
+        window.addEventListener('beforeunload', function() {
+            if (currentUser) {
+                database.ref('users/' + currentUser.id).update({ 
+                    online: false,
+                    lastSeen: Date.now()
+                });
+            }
+        });
+    </script>
+</body>
+</html>
